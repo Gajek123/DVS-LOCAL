@@ -48,8 +48,14 @@ def parse_variables(text: str) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class CameraState:
-    lamp_mode: str
-    infrared_mode: str
+    lamp_mode: str | None
+    infrared_mode: str | None
+    lamp_timeout: int | None = None
+    ir_threshold: int | None = None
+    model: str | None = None
+    firmware: str | None = None
+    hardware: str | None = None
+    sd_status: str | None = None
 
 
 class CameraApi:
@@ -65,6 +71,9 @@ class CameraApi:
         token = base64.b64encode(f"{username}:{password}".encode("latin-1")).decode("ascii")
         self._headers = {"Authorization": f"Basic {token}"} if username else {}
         self._lock = asyncio.Lock()
+        self.capabilities: set[str] = set()
+        self.onvif: dict[str, str] = {}
+        self._extra_commands: list[str] = []
 
     async def _request(self, params: list[tuple[str, str]], *, write: bool = False) -> str:
         kwargs = {"data" if write else "params": params}
@@ -96,9 +105,50 @@ class CameraApi:
         ]))
         lamp = next((k for k, v in LAMP_MODES.items() if v == values.get("lamp_mode")), None)
         infrared = next((k for k, v in INFRARED_MODES.items() if v == values.get("infraredstat")), None)
-        if lamp is None or infrared is None:
+        if ("lamp_mode" in values and lamp is None) or ("infraredstat" in values and infrared is None):
+            raise UnsupportedCamera("Unknown illumination mode")
+        if lamp is None and infrared is None:
             raise UnsupportedCamera("Unsupported illumination response")
-        return CameraState(lamp, infrared)
+        for command in self._extra_commands:
+            try:
+                values.update(parse_variables(await self._request([("cmd", command)])))
+            except CameraAuthError:
+                raise
+            except CameraError:
+                pass  # Optional diagnostics do not break illumination control.
+        return CameraState(
+            lamp, infrared, self._integer(values.get("lamp_timeout")),
+            self._integer(values.get("saradc_switch_value")),
+            values.get("model"), values.get("softVersion"),
+            values.get("hardVersion"), values.get("sdstatus"),
+        )
+
+    @staticmethod
+    def _integer(value: str | None) -> int | None:
+        return int(value) if value is not None and value.isdecimal() else None
+
+    async def discover(self) -> CameraState:
+        """Read capabilities; never change camera settings during setup."""
+        async with self._lock:
+            for command, expected in (("getircutattr", "saradc_switch_value"), ("getserverinfo", "model")):
+                try:
+                    values = parse_variables(await self._request([("cmd", command)]))
+                except CameraAuthError:
+                    raise
+                except CameraError:
+                    continue
+                if expected in values and command not in self._extra_commands:
+                    self._extra_commands.append(command)
+            try:
+                values = parse_variables(await self._request([("cmd", "getonvifattr")]))
+                self.onvif = {key: values[key] for key in ("ov_enable", "ov_port", "ov_authflag") if key in values}
+            except CameraAuthError:
+                raise
+            except CameraError:
+                self.onvif = {}
+            state = await self._read()
+            self.capabilities = {key for key in state.__dataclass_fields__ if getattr(state, key) is not None}
+            return state
 
     async def read(self) -> CameraState:
         async with self._lock:
@@ -111,7 +161,7 @@ class CameraApi:
         if option not in modes:
             raise ValueError("Invalid option")
         async with self._lock:
-            if kind == "infrared_mode" and (await self._read()).lamp_mode != "normal":
+            if kind == "infrared_mode" and (await self._read()).lamp_mode not in (None, "normal"):
                 raise CameraError("Infrared control requires normal illumination mode")
             command, field = ("setlampattrex", "-lamp_mode") if kind == "lamp_mode" else ("setinfrared", "-infraredstat")
             result = await self._request([("cmd", command), (field, modes[option])], write=True)
@@ -120,6 +170,29 @@ class CameraApi:
             for attempt in range(3):
                 state = await self._read()
                 if getattr(state, kind) == option:
+                    return state
+                if attempt < 2:
+                    await asyncio.sleep(0.5)
+            raise CameraError("Camera did not retain the requested setting")
+
+    async def set_number(self, kind: str, value: int) -> CameraState:
+        """Write only a detected, bounded setting, then verify readback."""
+        controls = {
+            "lamp_timeout": ("setlampattrex", "-lamp_timeout", 5, 300),
+            "ir_threshold": ("setircutattr", "-saradc_switch_value", 1, 1024),
+        }
+        if kind not in controls or kind not in self.capabilities:
+            raise ValueError("Unsupported control")
+        command, field, minimum, maximum = controls[kind]
+        if isinstance(value, bool) or int(value) != value or not minimum <= value <= maximum:
+            raise ValueError("Value outside supported range")
+        async with self._lock:
+            result = await self._request([("cmd", command), (field, str(int(value)))], write=True)
+            if "[succeed]" not in result.lower():
+                raise CameraError("Camera did not confirm the write")
+            for attempt in range(3):
+                state = await self._read()
+                if getattr(state, kind) == value:
                     return state
                 if attempt < 2:
                     await asyncio.sleep(0.5)

@@ -61,6 +61,54 @@
           "off": "Wyłączona"
         }
       }
+    },
+    "number": {
+      "lamp_timeout": {
+        "name": "Czas doświetlania"
+      },
+      "ir_threshold": {
+        "name": "Próg przełączenia filtra IR"
+      }
+    },
+    "sensor": {
+      "model": {
+        "name": "Model"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "hardware": {
+        "name": "Wersja sprzętu"
+      },
+      "sd_status": {
+        "name": "Stan karty SD"
+      }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Ruch"
+      },
+      "connection": {
+        "name": "Połączenie z kamerą"
+      },
+      "motion_connection": {
+        "name": "Połączenie zdarzeń ruchu"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wykrywanie ruchu",
+        "description": "ONVIF wysyła zdarzenia do HA w sieci lokalnej. Puste pole adresu oznacza automatyczny wybór. Jeśli kamera nie dostarcza zdarzeń, wpisz lokalny adres HTTP Home Assistant, np. http://ADRES_HA:8123.",
+        "data": {
+          "enable_motion": "Odbieraj zdarzenia ruchu",
+          "callback_url": "Lokalny adres HTTP Home Assistant (opcjonalny)"
+        }
+      }
+    },
+    "error": {
+      "invalid_callback": "Podaj lokalny adres HTTP HA bez ścieżki, hasła i parametrów."
     }
   }
 }

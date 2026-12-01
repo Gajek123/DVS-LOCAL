@@ -9,7 +9,7 @@ from dvs_client.api import CameraApi, CameraAuthError, CameraError, UnsupportedC
 
 
 @asynccontextmanager
-async def camera(*, status=200, body=None, apply=True, confirm=True):
+async def camera(*, status=200, body=None, apply=True, confirm=True, extended=False):
     state = {"lamp_mode": "1", "infraredstat": "auto", "lamp_timeout": "30"}
     writes = []
 
@@ -24,11 +24,24 @@ async def camera(*, status=200, body=None, apply=True, confirm=True):
             writes.append(dict(data))
             if apply:
                 if data["cmd"] == "setlampattrex":
-                    state["lamp_mode"] = data["-lamp_mode"]
+                    if "-lamp_mode" in data:
+                        state["lamp_mode"] = data["-lamp_mode"]
+                    if "-lamp_timeout" in data:
+                        state["lamp_timeout"] = data["-lamp_timeout"]
+                elif data["cmd"] == "setircutattr":
+                    state["saradc_switch_value"] = data["-saradc_switch_value"]
                 else:
                     state["infraredstat"] = data["-infraredstat"]
             return web.Response(text="[Succeed]set ok." if confirm else "[Error] failed")
-        assert request.query.getall("cmd") == ["getlampattrex", "getinfrared"]
+        commands = request.query.getall("cmd")
+        if len(commands) == 1:
+            extra = {
+                "getircutattr": {"saradc_switch_value": state.get("saradc_switch_value", "1000")},
+                "getserverinfo": {"model": "TestModel", "softVersion": "TestFirmware", "hardVersion": "1", "sdstatus": "out"},
+                "getonvifattr": {"ov_enable": "1", "ov_port": "8080", "ov_authflag": "0"},
+            }.get(commands[0], {}) if extended else {}
+            return web.Response(text="\n".join(f'var {key}="{value}";' for key, value in extra.items()))
+        assert commands == ["getlampattrex", "getinfrared"]
         return web.Response(text="\n".join(f'var {key}="{value}";' for key, value in state.items()))
 
     app = web.Application()
@@ -136,3 +149,49 @@ def test_literal_parser_and_ipv6():
     assert normalize_host("2001:db8::1") == "2001:db8::1"
     assert normalize_host(" CAMERA.local. ") == "camera.local"
     assert parse_variables('var lamp_mode="1"; alert("ignored");') == {"lamp_mode": "1"}
+
+
+@pytest.mark.asyncio
+async def test_capability_discovery_and_number_writes():
+    async with camera(extended=True) as (api, state, writes):
+        initial = await api.discover()
+        assert initial.model == "TestModel"
+        assert api.onvif["ov_port"] == "8080"
+        assert "ir_threshold" in api.capabilities
+        assert (await api.set_number("lamp_timeout", 31)).lamp_timeout == 31
+        assert (await api.set_number("ir_threshold", 999)).ir_threshold == 999
+        assert state["lamp_mode"] == "1"
+        assert writes == [{"cmd": "setlampattrex", "-lamp_timeout": "31"},
+                          {"cmd": "setircutattr", "-saradc_switch_value": "999"}]
+        for kind, value in (("lamp_timeout", 0), ("lamp_timeout", 301), ("ir_threshold", 1025), ("ir_threshold", 1.5)):
+            with pytest.raises(ValueError):
+                await api.set_number(kind, value)
+        assert len(writes) == 2
+
+
+@pytest.mark.asyncio
+async def test_missing_optional_capabilities_do_not_break_setup():
+    async with camera() as (api, _, __):
+        initial = await api.discover()
+        assert initial.lamp_mode == "full_color"
+        assert "ir_threshold" not in api.capabilities
+        assert "model" not in api.capabilities
+        assert api.onvif == {}
+        with pytest.raises(ValueError):
+            await api.set_number("ir_threshold", 1000)
+
+
+@pytest.mark.asyncio
+async def test_ir_only_camera():
+    async with camera(body='var infraredstat="auto";') as (api, _, __):
+        state = await api.read()
+        assert state.lamp_mode is None
+        assert state.infrared_mode == "auto"
+
+
+@pytest.mark.asyncio
+async def test_number_write_ignored_is_failure():
+    async with camera(extended=True, apply=False) as (api, _, __):
+        await api.discover()
+        with pytest.raises(CameraError, match="did not retain"):
+            await api.set_number("lamp_timeout", 31)

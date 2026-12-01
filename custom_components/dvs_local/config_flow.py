@@ -6,6 +6,8 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import selector
+from homeassistant.core import callback
+from yarl import URL
 
 from .api import CameraApi, CameraAuthError, CameraError, UnsupportedCamera, normalize_host
 from .const import DOMAIN, DEFAULT_PORT
@@ -13,6 +15,11 @@ from .const import DOMAIN, DEFAULT_PORT
 
 class DvsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return DvsOptionsFlow()
 
     async def _form(self, step, user_input=None):
         entry = None
@@ -71,3 +78,28 @@ class DvsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth_confirm(self, user_input=None):
         return await self._form("reauth_confirm", user_input)
+
+
+class DvsOptionsFlow(config_entries.OptionsFlow):
+    async def async_step_init(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            data = dict(user_input)
+            raw = data.get("callback_url", "").strip().rstrip("/")
+            if raw:
+                try:
+                    url = URL(raw)
+                    if url.scheme != "http" or not url.host or url.user or url.path not in ("", "/") or url.query_string or url.fragment:
+                        raise ValueError
+                except ValueError:
+                    errors["callback_url"] = "invalid_callback"
+                data["callback_url"] = raw
+            else:
+                data.pop("callback_url", None)
+            if not errors:
+                return self.async_create_entry(title="", data=data)
+        options = self.config_entry.options
+        return self.async_show_form(step_id="init", errors=errors, data_schema=vol.Schema({
+            vol.Required("enable_motion", default=options.get("enable_motion", True)): bool,
+            vol.Optional("callback_url", default=options.get("callback_url", "")): str,
+        }))

@@ -61,6 +61,54 @@
           "off": "Off"
         }
       }
+    },
+    "number": {
+      "lamp_timeout": {
+        "name": "Illumination timeout"
+      },
+      "ir_threshold": {
+        "name": "IR filter switching threshold"
+      }
+    },
+    "sensor": {
+      "model": {
+        "name": "Model"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "hardware": {
+        "name": "Hardware version"
+      },
+      "sd_status": {
+        "name": "SD card status"
+      }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Motion"
+      },
+      "connection": {
+        "name": "Camera connection"
+      },
+      "motion_connection": {
+        "name": "Motion event connection"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Motion detection",
+        "description": "ONVIF pushes events to HA over the LAN. Leave the callback base URL empty for automatic selection, or enter the local HTTP address of HA.",
+        "data": {
+          "enable_motion": "Receive motion events",
+          "callback_url": "Local Home Assistant HTTP URL (optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_callback": "Enter the local HA HTTP URL without a path, credentials or query."
     }
   }
 }
