@@ -1,0 +1,66 @@
+{
+  "title": "DVS Local",
+  "config": {
+    "step": {
+      "user": {
+        "title": "DVS Local",
+        "description": "Podaj dane lokalnej kamery. Adres wpisz bez http://. Obsługiwane jest HTTP Basic.",
+        "data": {
+          "host": "Adres IP lub nazwa hosta",
+          "port": "Port HTTP",
+          "username": "Użytkownik",
+          "password": "Hasło"
+        }
+      },
+      "reconfigure": {
+        "title": "DVS Local",
+        "description": "Podaj dane lokalnej kamery. Adres wpisz bez http://. Obsługiwane jest HTTP Basic.",
+        "data": {
+          "host": "Adres IP lub nazwa hosta",
+          "port": "Port HTTP",
+          "username": "Użytkownik",
+          "password": "Hasło"
+        }
+      },
+      "reauth_confirm": {
+        "title": "DVS Local",
+        "description": "Podaj dane lokalnej kamery. Adres wpisz bez http://. Obsługiwane jest HTTP Basic.",
+        "data": {
+          "username": "Użytkownik",
+          "password": "Hasło"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Wpisz sam adres IP lub nazwę hosta.",
+      "invalid_auth": "Nieprawidłowy login lub hasło.",
+      "cannot_connect": "Nie można połączyć się z kamerą.",
+      "unsupported_camera": "Kamera nie udostępnia obsługiwanego API oświetlenia."
+    },
+    "abort": {
+      "already_configured": "Ta kamera jest już skonfigurowana.",
+      "reauth_successful": "Dane logowania zostały zaktualizowane.",
+      "reconfigure_successful": "Konfiguracja została zaktualizowana."
+    }
+  },
+  "entity": {
+    "select": {
+      "lamp_mode": {
+        "name": "Oświetlenie nocne",
+        "state": {
+          "normal": "Normalne",
+          "full_color": "Pełen kolor",
+          "smart": "Inteligentne"
+        }
+      },
+      "infrared_mode": {
+        "name": "Podczerwień",
+        "state": {
+          "auto": "Automatyczna",
+          "on": "Włączona",
+          "off": "Wyłączona"
+        }
+      }
+    }
+  }
+}

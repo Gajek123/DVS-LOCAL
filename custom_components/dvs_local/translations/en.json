@@ -1,0 +1,66 @@
+{
+  "title": "DVS Local",
+  "config": {
+    "step": {
+      "user": {
+        "title": "DVS Local",
+        "description": "Enter the local camera connection details. Enter the host without http://. HTTP Basic authentication is supported.",
+        "data": {
+          "host": "IP address or hostname",
+          "port": "Port HTTP",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "DVS Local",
+        "description": "Enter the local camera connection details. Enter the host without http://. HTTP Basic authentication is supported.",
+        "data": {
+          "host": "IP address or hostname",
+          "port": "Port HTTP",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "DVS Local",
+        "description": "Enter the local camera connection details. Enter the host without http://. HTTP Basic authentication is supported.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter an IP address or hostname only.",
+      "invalid_auth": "Invalid username or password.",
+      "cannot_connect": "Cannot connect to camera.",
+      "unsupported_camera": "Camera does not expose the supported illumination API."
+    },
+    "abort": {
+      "already_configured": "This camera is already configured.",
+      "reauth_successful": "Credentials updated successfully.",
+      "reconfigure_successful": "Configuration updated successfully."
+    }
+  },
+  "entity": {
+    "select": {
+      "lamp_mode": {
+        "name": "Night illumination",
+        "state": {
+          "normal": "Normal",
+          "full_color": "Full color",
+          "smart": "Smart"
+        }
+      },
+      "infrared_mode": {
+        "name": "Infrared",
+        "state": {
+          "auto": "Automatic",
+          "on": "On",
+          "off": "Off"
+        }
+      }
+    }
+  }
+}
