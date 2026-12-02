@@ -120,8 +120,7 @@ Home Assistant 2026.11. Inne kamery z API `/web/cgi-bin/hi3510/param.cgi` powinn
 | `authentication_failed` | Sprawdź dane logowania (menu integracji → **Zmień konfigurację**) |
 | **Ruch** `unknown` | Połączenie działa, kamera nie zgłosiła jeszcze ruchu |
 
-Szczegóły kodów i historia zmian: [CHANGELOG.md](CHANGELOG.md), [UPDATE_0.5.0.md](UPDATE_0.5.0.md), [UPDATE_0.4.2.md](UPDATE_0.4.2.md), [UPDATE_0.4.1.md](UPDATE_0.4.1.md), [UPDATE_0.4.0.md](UPDATE_0.4.0.md).
-
+Szczegóły kodów i historia zmian: [CHANGELOG.md](CHANGELOG.md)
 ## Rozwój
 
 ```sh
