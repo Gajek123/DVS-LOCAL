@@ -59,6 +59,15 @@ async def test_bad_snapshots(status, body, error):
             await media.snapshot()
 
 
+@pytest.mark.asyncio
+async def test_oem_zero_padded_jpeg():
+    async with media_server(JPEG + b'\x00' * 4096) as (media, _):
+        assert await media.snapshot() == JPEG
+    async with media_server(JPEG[:-2] + b'\x00' * 4096) as (media, _):
+        with pytest.raises(CameraError):
+            await media.snapshot()
+
+
 def test_stream_credentials_are_encoded_and_not_needed_when_auth_disabled():
     from yarl import URL
     from types import SimpleNamespace

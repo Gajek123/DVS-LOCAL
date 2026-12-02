@@ -105,9 +105,11 @@
     "step": {
       "init": {
         "title": "Wykrywanie ruchu",
-        "description": "ONVIF wysyła zdarzenia do HA w sieci lokalnej. Puste pole adresu oznacza automatyczny wybór. Jeśli kamera nie dostarcza zdarzeń, wpisz lokalny adres HTTP Home Assistant, np. http://ADRES_HA:8123.",
+        "description": "Ruch jest odbierany przez ONVIF w sieci lokalnej. Tryb auto używa PullPoint (bez adresu zwrotnego) i w razie braku obsługi przechodzi na push. Dla push pozostaw adres pusty (wybór automatyczny) albo wpisz lokalny adres HTTP HA.",
         "data": {
           "enable_motion": "Odbieraj zdarzenia ruchu",
+          "motion_mode": "Źródło ruchu: auto = PullPoint, potem push; pullpoint = HA odpytuje kamerę; push = kamera wywołuje HA",
+          "motion_hold": "Podtrzymanie ruchu w sekundach (0 = surowy stan z kamery)",
           "callback_url": "Lokalny adres HTTP Home Assistant (opcjonalny)",
           "onvif_port": "Port ONVIF (0 = odczytaj z kamery)",
           "stream_profile": "Obraz: sub = pomocniczy, main = główny, snapshot = zdjęcia"

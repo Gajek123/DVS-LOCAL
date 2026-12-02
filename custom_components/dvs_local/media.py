@@ -55,6 +55,9 @@ class CameraMedia:
                         image.extend(chunk)
                         if len(image) > 8 * 1024 * 1024:
                             raise CameraError('Snapshot exceeds size limit')
+                    # Some OEM firmware pads its JPEG buffer with NUL bytes.
+                    # Only discard that padding; incomplete images still fail.
+                    image = image.rstrip(b'\x00')
                     if not image.startswith(b'\xff\xd8\xff') or not image.endswith(b'\xff\xd9'):
                         raise CameraError('Camera returned an invalid JPEG')
             except (aiohttp.ClientError, TimeoutError) as err:

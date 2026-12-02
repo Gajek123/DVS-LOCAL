@@ -53,14 +53,21 @@ class DvsMotionSensor(BinarySensorEntity):
 
     @property
     def is_on(self):
-        return self.motion.state.value
+        return self.motion.value
 
     @property
     def extra_state_attributes(self):
         return {"status": self.motion.status,
                 "error_code": self.motion.error_code,
                 "phase": self.motion.phase,
+                "mode": self.motion.mode,
+                "camera_motion": self.motion.state.value,
+                "hold_seconds": self.motion.hold,
                 "onvif_port": self.motion.port,
+                "notifications_received": self.motion.notifications_received,
+                "notifications_ignored": self.motion.notifications_ignored,
+                "notification_error": self.motion.notification_error,
+                "synchronization": self.motion.synchronization,
                 "last_event": self.motion.last_event.isoformat() if self.motion.last_event else None}
 
 

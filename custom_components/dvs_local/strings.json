@@ -105,9 +105,11 @@
     "step": {
       "init": {
         "title": "Motion detection",
-        "description": "ONVIF pushes events to HA over the LAN. Leave the callback base URL empty for automatic selection, or enter the local HTTP address of HA.",
+        "description": "Motion is received over ONVIF on the LAN. Auto mode uses PullPoint (no callback address needed) and falls back to push. For push, leave the callback base URL empty for automatic selection, or enter the local HTTP address of HA.",
         "data": {
           "enable_motion": "Receive motion events",
+          "motion_mode": "Motion source: auto = PullPoint, then push; pullpoint = HA polls the camera; push = camera calls HA",
+          "motion_hold": "Motion hold time in seconds (0 = show the camera's raw on/off)",
           "callback_url": "Local Home Assistant HTTP URL (optional)",
           "onvif_port": "ONVIF port (0 = read from camera)",
           "stream_profile": "View: sub = substream, main = main stream, snapshot = stills"

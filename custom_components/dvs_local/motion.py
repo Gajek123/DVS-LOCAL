@@ -4,6 +4,7 @@ from contextlib import suppress
 from datetime import datetime, timezone
 import ipaddress
 import logging
+import secrets
 import time
 
 from aiohttp import web
@@ -18,6 +19,12 @@ from .onvif import MotionState, OnvifPush, OnvifConnectionError, motion_events
 from .motion_network import callback_base
 
 _LOGGER = logging.getLogger(__name__)
+MAX_CALLBACK_LENGTH = 50
+DEFAULT_HOLD = 15
+
+
+class CallbackTooLong(ValueError):
+    """Camera firmware cannot handle long consumer addresses."""
 
 
 class DvsMotion:
@@ -29,7 +36,12 @@ class DvsMotion:
         self.listeners = set()
         self.client = None
         self.task = None
-        self.hook_id = webhook.async_generate_id()
+        # Tested DVS firmware (gSOAP) silently drops events for consumer URLs
+        # longer than ~50 characters (path > ~25) and crashes its ONVIF
+        # service at ~100 (HA's default 64-hex webhook id gives 102). A short
+        # id keeps "/api/webhook/<id>" at 24 characters; the receiver only
+        # accepts requests from the camera's own IP on the local network.
+        self.hook_id = f"dvs{secrets.token_hex(4)}"
         self.registered = False
         self.stop_listener = None
         self.allowed_sources = set()
@@ -38,6 +50,15 @@ class DvsMotion:
         self.port = None
         self.last_attempt = None
         self._last_warning = None
+        self.notifications_received = 0
+        self.notifications_ignored = 0
+        self.notification_error = None
+        self.synchronization = "not_requested"
+        self.mode = None
+        self.callback_url = None
+        self._pullpoint_unsupported = False
+        self._last_motion = None
+        self._hold_timer = None
 
     @property
     def active(self):
@@ -58,6 +79,7 @@ class DvsMotion:
                 peer = peer.ipv4_mapped
             if peer not in self.allowed_sources:
                 return web.Response(status=403)
+            self.notifications_received += 1
             body = bytearray()
             async for chunk in request.content.iter_chunked(4096):
                 body.extend(chunk)
@@ -65,13 +87,89 @@ class DvsMotion:
                     return web.Response(status=413)
             events = motion_events(bytes(body))
         except (CameraError, ValueError):
+            self.notification_error = "invalid_notification"
+            self.notify()
             return web.Response(status=400)
+        self.notification_error = None
         if events:
-            self.state.update(events)
-            self.last_event = datetime.now(timezone.utc)
-            self.status = "receiving"
+            self._apply(events, 0)
+        else:
+            self.notifications_ignored += 1
             self.notify()
         return web.Response(status=200)
+
+    @property
+    def hold(self):
+        try:
+            return max(0, int(self.entry.options.get("motion_hold", DEFAULT_HOLD)))
+        except (AttributeError, TypeError, ValueError):
+            return DEFAULT_HOLD
+
+    @property
+    def value(self):
+        """Motion as shown in HA: raw camera state extended by the hold time.
+
+        DVS cameras send IsMotion=true and ~1 s later false, repeating every
+        few seconds while motion lasts; the hold keeps one continuous 'on'.
+        """
+        raw = self.state.value
+        if raw is None or raw:
+            return raw
+        if self._last_motion is not None and time.monotonic() - self._last_motion < self.hold:
+            return True
+        return False
+
+    def _apply(self, events, count):
+        """Apply parsed motion events; count = extra messages from a pull."""
+        if count:
+            self.notifications_received += count
+            self.notifications_ignored += max(0, count - len(events))
+        if not events:
+            return
+        self.state.update(events)
+        self.last_event = datetime.now(timezone.utc)
+        self.status = "receiving"
+        if self.state.value:
+            self._last_motion = time.monotonic()
+            if self._hold_timer:
+                self._hold_timer.cancel()
+                self._hold_timer = None
+        elif self.state.value is False and self.value:
+            if self._hold_timer:
+                self._hold_timer.cancel()
+            delay = self._last_motion + self.hold - time.monotonic()
+            self._hold_timer = asyncio.get_running_loop().call_later(max(0, delay) + 0.05, self._hold_expired)
+        self.notify()
+
+    def _hold_expired(self):
+        self._hold_timer = None
+        self.notify()
+
+    async def _ensure_webhook(self, port):
+        """Register the push receiver only when push mode is actually used."""
+        if self.registered:
+            return self.callback_url
+        self.phase = "callback_address"
+        config = self.hass.config.api
+        override = self.entry.options.get("callback_url")
+        try:
+            base = callback_base(override, getattr(config, 'local_ip', None),
+                getattr(config, 'port', None), getattr(config, 'use_ssl', False))
+        except ValueError:
+            if override:
+                raise
+            base = callback_base(None, fallback=get_url(self.hass,
+                allow_external=False, allow_cloud=False, prefer_external=False))
+        self.callback_url = base + webhook.async_generate_path(self.hook_id)
+        if len(self.callback_url) > MAX_CALLBACK_LENGTH:
+            raise CallbackTooLong("Callback URL too long for camera firmware")
+        self.phase = "resolve_camera"
+        resolved = await asyncio.get_running_loop().getaddrinfo(self.entry.data["host"], port)
+        self.allowed_sources = {ipaddress.ip_address(item[4][0]) for item in resolved}
+        webhook.async_register(self.hass, DOMAIN, "DVS motion", self.hook_id,
+            self.handle, local_only=True, allowed_methods=["POST"])
+        self.registered = True
+        return self.callback_url
 
     async def start(self):
         """No failure in motion setup can disable the illumination entities."""
@@ -99,46 +197,72 @@ class DvsMotion:
             self.client = OnvifPush(self.api.session, self.entry.data["host"], port,
                 self.entry.data["username"], self.entry.data["password"],
                 self.api.onvif.get("ov_authflag") == "1")
+            requested_mode = self.entry.options.get("motion_mode", "auto")
             while True:
                 try:
                     self.last_attempt = datetime.now(timezone.utc)
-                    if not self.registered:
-                        self.phase = "callback_address"
-                        config = self.hass.config.api
-                        override = self.entry.options.get("callback_url")
-                        try:
-                            base = callback_base(override, getattr(config, 'local_ip', None),
-                                getattr(config, 'port', None), getattr(config, 'use_ssl', False))
-                        except ValueError:
-                            if override:
-                                raise
-                            base = callback_base(None, fallback=get_url(self.hass,
-                                allow_external=False, allow_cloud=False, prefer_external=False))
-                        callback_url = base + webhook.async_generate_path(self.hook_id)
-                        self.phase = "resolve_camera"
-                        resolved = await asyncio.get_running_loop().getaddrinfo(self.entry.data["host"], port)
-                        self.allowed_sources = {ipaddress.ip_address(item[4][0]) for item in resolved}
-                        webhook.async_register(self.hass, DOMAIN, "DVS motion", self.hook_id,
-                            self.handle, local_only=True, allowed_methods=["POST"])
-                        self.registered = True
                     if self.client.subscription is None:
                         self.state = MotionState()
                         self.phase = "discover_events"
                         await self.client.discover()
-                        self.phase = "subscribe"
-                        await self.client.subscribe(callback_url)
+                        if requested_mode == "pullpoint" or (
+                                requested_mode == "auto" and not self._pullpoint_unsupported):
+                            self.phase = "subscribe_pullpoint"
+                            try:
+                                await self.client.create_pullpoint()
+                            except (CameraAuthError, OnvifConnectionError):
+                                raise
+                            except CameraError:
+                                # Firmware without PullPoint (some advertise it but
+                                # answer ActionNotSupported): use push, don't retry.
+                                if requested_mode == "pullpoint":
+                                    raise
+                                self._pullpoint_unsupported = True
+                        if self.client.subscription is None:
+                            callback_url = await self._ensure_webhook(port)
+                            self.phase = "subscribe"
+                            await self.client.subscribe(callback_url)
+                        self.mode = self.client.mode
+                        self.phase = "synchronize"
+                        try:
+                            await self.client.synchronize()
+                            self.synchronization = "requested"
+                        except (CameraAuthError, OnvifConnectionError):
+                            raise
+                        except CameraError:
+                            # Older firmware can reject this optional operation.
+                            # Keep the valid subscription and await real events.
+                            self.synchronization = "failed"
                         self.status = "receiving" if self.state.value is not None else "waiting_for_event"
-                    elif time.monotonic() >= self.client.renew_at:
+                        self.phase = "listening"
+                        self.error_code = None
+                        self._last_warning = None
+                        self.notify()
+                    if time.monotonic() >= self.client.renew_at:
                         self.phase = "renew"
                         await self.client.renew()
-                    self.phase = "listening"
-                    self.error_code = None
-                    self._last_warning = None
-                    self.notify()
-                    await asyncio.sleep(max(0.2, min(5, self.client.renew_at - time.monotonic())))
+                        self.phase = "listening"
+                    if self.client.mode == "pullpoint":
+                        self.phase = "pull"
+                        started = time.monotonic()
+                        events, count = await self.client.pull()
+                        self.phase = "listening"
+                        self._apply(events, count)
+                        if not count and time.monotonic() - started < 1:
+                            # Firmware that ignores the long-poll timeout must
+                            # not be hammered with back-to-back requests.
+                            await asyncio.sleep(1)
+                    else:
+                        self.notify()
+                        await asyncio.sleep(max(0.2, min(5, self.client.renew_at - time.monotonic())))
+                    if self.error_code is not None:
+                        self.error_code = None
+                        self._last_warning = None
+                        self.notify()
                 except (CameraError, OSError, ValueError, NoURLAvailableError) as err:
                     self.error_code = (err.code if isinstance(err, OnvifConnectionError) else
                         "authentication_failed" if isinstance(err, CameraAuthError) else
+                        "callback_url_too_long" if isinstance(err, CallbackTooLong) else
                         "callback_address_missing" if self.phase == "callback_address" else
                         "protocol_error" if isinstance(err, CameraError) else "network_or_configuration_error")
                     self.status = "connection_error"
@@ -174,6 +298,9 @@ class DvsMotion:
                 self.notify()
 
     async def stop(self):
+        if self._hold_timer:
+            self._hold_timer.cancel()
+            self._hold_timer = None
         if self.stop_listener:
             self.stop_listener()
             self.stop_listener = None
