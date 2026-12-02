@@ -152,3 +152,56 @@ async def test_hold_keeps_motion_on_between_camera_pulses(receiver):
     receiver._apply(motion_events(event('false', stamp='2026-11-29T19:00:05Z')), 0)
     assert receiver.value is False
     await receiver.stop()
+
+
+@pytest.mark.asyncio
+async def test_repair_issue_when_onvif_refuses(receiver, monkeypatch):
+    """A dead ONVIF service (connection refused) raises a Repairs entry."""
+    import asyncio, socket
+    calls = []
+    ir = ModuleType('homeassistant.helpers.issue_registry')
+    ir.IssueSeverity = SimpleNamespace(WARNING='warning')
+    ir.async_create_issue = lambda hass, domain, issue_id, **kw: calls.append(('create', issue_id, kw['translation_placeholders']))
+    ir.async_delete_issue = lambda hass, domain, issue_id: calls.append(('delete', issue_id))
+    monkeypatch.setitem(sys.modules, 'homeassistant.helpers.issue_registry', ir)
+    monkeypatch.setattr(sys.modules['homeassistant.helpers'], 'issue_registry', ir, raising=False)
+    run_globals = type(receiver).run.__globals__
+    monkeypatch.setitem(run_globals, 'REPAIR_AFTER', 0)
+    sock = socket.socket(); sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]; sock.close()
+    async with aiohttp.ClientSession() as session:
+        receiver.entry = SimpleNamespace(options={}, entry_id='e1', title='Cam', data={
+            'host': '127.0.0.1', 'username': 'u', 'password': 'p'})
+        receiver.api = SimpleNamespace(session=session, onvif={'ov_enable': '1', 'ov_port': str(port), 'ov_authflag': '0'})
+        task = asyncio.create_task(receiver.run())
+        for _ in range(100):
+            if calls:
+                break
+            await asyncio.sleep(0.05)
+        task.cancel()
+        with __import__('contextlib').suppress(asyncio.CancelledError):
+            await task
+    assert receiver.error_code == 'connection_refused'
+    assert calls[0] == ('create', 'onvif_unreachable_e1', {'name': 'Cam', 'port': str(port)})
+    await receiver.stop()
+    assert calls[-1] == ('delete', 'onvif_unreachable_e1')
+
+
+@pytest.mark.asyncio
+async def test_onvif_settings_unreadable_at_boot_are_retried(receiver, monkeypatch):
+    """Camera booting: getonvifattr fails first, motion must not stay off."""
+    import asyncio
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(asyncio, 'sleep', lambda *_: real_sleep(0))
+    reads = []
+    async def read_onvif():
+        reads.append(1)
+        if len(reads) < 2:
+            raise type(receiver).run.__globals__['CameraError']('booting')
+        receiver.api.onvif = {'ov_enable': '1', 'ov_port': '8080'}
+    receiver.entry = SimpleNamespace(options={})
+    receiver.api = SimpleNamespace(onvif={}, read_onvif=read_onvif)
+    states = []
+    receiver.add_listener(lambda: states.append((receiver.status, receiver.error_code)))
+    assert await receiver._wait_for_onvif() == 8080
+    assert states[0] == ('connection_error', 'onvif_settings_unavailable')
+    assert len(reads) == 2

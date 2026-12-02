@@ -60,6 +60,16 @@
           "on": "Włączona",
           "off": "Wyłączona"
         }
+      },
+      "detection_type": {
+        "name": "Rodzaj wykrywania",
+        "state": {
+          "all": "Każdy ruch",
+          "human": "Człowiek",
+          "human_vehicle": "Człowiek lub pojazd",
+          "human_pet": "Człowiek lub zwierzę",
+          "human_vehicle_pet": "Człowiek, pojazd lub zwierzę"
+        }
       }
     },
     "number": {
@@ -68,6 +78,9 @@
       },
       "ir_threshold": {
         "name": "Próg przełączenia filtra IR"
+      },
+      "md_sensitivity": {
+        "name": "Czułość wykrywania ruchu"
       }
     },
     "sensor": {
@@ -99,6 +112,11 @@
       "camera": {
         "name": "Podgląd"
       }
+    },
+    "switch": {
+      "motion_detection": {
+        "name": "Wykrywanie ruchu"
+      }
     }
   },
   "options": {
@@ -118,6 +136,12 @@
     },
     "error": {
       "invalid_callback": "Podaj lokalny adres HTTP HA bez ścieżki, hasła i parametrów."
+    }
+  },
+  "issues": {
+    "onvif_unreachable": {
+      "title": "{name}: usługa ONVIF kamery nie odpowiada",
+      "description": "Zdarzenia ruchu z **{name}** są niedostępne, bo kamera odrzuca połączenia na porcie ONVIF {port}. W kamerach DVS usługa ONVIF po awarii nie wraca sama, tylko po restarcie.\n\n1. Zrestartuj kamerę (albo wyłącz i włącz ONVIF w jej panelu WWW).\n2. Upewnij się, że do tej kamery nie podłącza się inny klient ONVIF z długim adresem zwrotnym (np. wbudowana integracja ONVIF), bo ponownie wywróci usługę.\n\nKomunikat zniknie, gdy zdarzenia ruchu znów się połączą."
     }
   }
 }

@@ -10,7 +10,7 @@ from .coordinator import DvsCoordinator
 from .motion import DvsMotion
 from .media import CameraMedia
 
-PLATFORMS = [Platform.SELECT, Platform.NUMBER, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.CAMERA]
+PLATFORMS = [Platform.SELECT, Platform.NUMBER, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.CAMERA, Platform.SWITCH]
 type DvsConfigEntry = ConfigEntry[DvsCoordinator]
 
 
@@ -27,7 +27,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DvsConfigEntry) -> bool:
     entry.runtime_data = coordinator
     coordinator.media = CameraMedia(api, entry.data['username'], entry.data['password'])
     await coordinator.media.discover()
-    if api.onvif.get("ov_enable") == "1" and entry.options.get("enable_motion", True):
+    # Create motion entities unless ONVIF is known to be off: settings can be
+    # unreadable while the camera boots, and the motion task re-checks them.
+    if (api.onvif.get("ov_enable") == "1" or api.onvif_unreadable) and entry.options.get("enable_motion", True):
         coordinator.motion = DvsMotion(hass, entry, api)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if coordinator.motion:

@@ -6,8 +6,10 @@ async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     motion = coordinator.motion
     return {
-        "integration_version": "0.4.0",
+        "integration_version": "0.4.2",
         "capabilities": sorted(coordinator.api.capabilities),
+        "onvif_settings": dict(coordinator.api.onvif),
+        "onvif_settings_unreadable_at_setup": coordinator.api.onvif_unreadable,
         "state": asdict(coordinator.data),
         "last_update_success": coordinator.last_update_success,
         "motion": {

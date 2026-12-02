@@ -60,6 +60,16 @@
           "on": "On",
           "off": "Off"
         }
+      },
+      "detection_type": {
+        "name": "Detection type",
+        "state": {
+          "all": "All motion",
+          "human": "Person",
+          "human_vehicle": "Person or vehicle",
+          "human_pet": "Person or pet",
+          "human_vehicle_pet": "Person, vehicle or pet"
+        }
       }
     },
     "number": {
@@ -68,6 +78,9 @@
       },
       "ir_threshold": {
         "name": "IR filter switching threshold"
+      },
+      "md_sensitivity": {
+        "name": "Motion detection sensitivity"
       }
     },
     "sensor": {
@@ -99,6 +112,11 @@
       "camera": {
         "name": "Live view"
       }
+    },
+    "switch": {
+      "motion_detection": {
+        "name": "Motion detection"
+      }
     }
   },
   "options": {
@@ -118,6 +136,12 @@
     },
     "error": {
       "invalid_callback": "Enter the local HA HTTP URL without a path, credentials or query."
+    }
+  },
+  "issues": {
+    "onvif_unreachable": {
+      "title": "{name}: camera ONVIF service not responding",
+      "description": "Motion events for **{name}** are unavailable because the camera refuses connections on ONVIF port {port}. On DVS cameras the ONVIF service stops after a crash and only returns after a restart.\n\n1. Restart the camera (or turn ONVIF off and on in its web panel).\n2. Make sure no other ONVIF client with a long callback address (for example the built-in ONVIF integration) subscribes to this camera, as that crashes the service again.\n\nThis message disappears once motion events are connected."
     }
   }
 }

@@ -56,6 +56,17 @@ class CameraState:
     firmware: str | None = None
     hardware: str | None = None
     sd_status: str | None = None
+    md_enabled: bool | None = None
+    md_sensitivity: int | None = None
+    detection_type: str | None = None
+
+
+# Camera-side filtering of motion alarms ("Intelligent identification").
+# "all" = plain motion detection; other values require the recognised object
+# together with motion (camera "linkage trigger").
+DETECTION_TYPES = {"all": None, "human": "0", "human_vehicle": "1",
+                   "human_pet": "2", "human_vehicle_pet": "3"}
+MD_FIELDS = ("name", "x", "y", "w", "h", "s", "t", "enable", "chn")
 
 
 class CameraApi:
@@ -73,6 +84,7 @@ class CameraApi:
         self._lock = asyncio.Lock()
         self.capabilities: set[str] = set()
         self.onvif: dict[str, str] = {}
+        self.onvif_unreadable = False
         self._extra_commands: list[str] = []
 
     async def _request(self, params: list[tuple[str, str]], *, write: bool = False) -> str:
@@ -111,17 +123,34 @@ class CameraApi:
             raise UnsupportedCamera("Unsupported illumination response")
         for command in self._extra_commands:
             try:
-                values.update(parse_variables(await self._request([("cmd", command)])))
+                values.update(parse_variables(await self._request(self._params(command))))
             except CameraAuthError:
                 raise
             except CameraError:
                 pass  # Optional diagnostics do not break illumination control.
+        sensitivity = self._integer(values.get("m1_sensitivity"))
         return CameraState(
             lamp, infrared, self._integer(values.get("lamp_timeout")),
             self._integer(values.get("saradc_switch_value")),
             values.get("model"), values.get("softVersion"),
             values.get("hardVersion"), values.get("sdstatus"),
+            {"1": True, "0": False}.get(values.get("m1_enable")),
+            sensitivity if sensitivity is not None and 1 <= sensitivity <= 100 else None,
+            self._detection_type(values),
         )
+
+    @staticmethod
+    def _params(command):
+        return [("cmd", command)] if isinstance(command, str) else list(command)
+
+    @staticmethod
+    def _detection_type(values):
+        if "smd_enable" not in values:
+            return None
+        if values["smd_enable"] != "1" or values.get("md_alarm_type") != "on":
+            # Without the linkage trigger every motion raises the alarm.
+            return "all"
+        return next((k for k, v in DETECTION_TYPES.items() if v == values.get("smd_type")), None)
 
     @staticmethod
     def _integer(value: str | None) -> int | None:
@@ -130,9 +159,13 @@ class CameraApi:
     async def discover(self) -> CameraState:
         """Read capabilities; never change camera settings during setup."""
         async with self._lock:
-            for command, expected in (("getircutattr", "saradc_switch_value"), ("getserverinfo", "model")):
+            for command, expected in (
+                ("getircutattr", "saradc_switch_value"), ("getserverinfo", "model"),
+                ("getmdattr", "m1_enable"), ("getsmdattr", "smd_enable"), ("getsmdex", "smd_type"),
+                ((("cmd", "getmdalarm"), ("-aname", "type")), "md_alarm_type"),
+            ):
                 try:
-                    values = parse_variables(await self._request([("cmd", command)]))
+                    values = parse_variables(await self._request(self._params(command)))
                 except CameraAuthError:
                     raise
                 except CameraError:
@@ -140,15 +173,25 @@ class CameraApi:
                 if expected in values and command not in self._extra_commands:
                     self._extra_commands.append(command)
             try:
-                values = parse_variables(await self._request([("cmd", "getonvifattr")]))
-                self.onvif = {key: values[key] for key in ("ov_enable", "ov_port", "ov_authflag") if key in values}
+                await self._read_onvif()
+                self.onvif_unreadable = False
             except CameraAuthError:
                 raise
             except CameraError:
                 self.onvif = {}
+                self.onvif_unreadable = True  # e.g. camera still booting
             state = await self._read()
             self.capabilities = {key for key in state.__dataclass_fields__ if getattr(state, key) is not None}
             return state
+
+    async def _read_onvif(self):
+        values = parse_variables(await self._request([("cmd", "getonvifattr")]))
+        self.onvif = {key: values[key] for key in ("ov_enable", "ov_port", "ov_authflag") if key in values}
+        return self.onvif
+
+    async def read_onvif(self) -> dict[str, str]:
+        async with self._lock:
+            return await self._read_onvif()
 
     async def read(self) -> CameraState:
         async with self._lock:
@@ -174,6 +217,78 @@ class CameraApi:
                 if attempt < 2:
                     await asyncio.sleep(0.5)
             raise CameraError("Camera did not retain the requested setting")
+
+    async def _write(self, params):
+        result = await self._request(params, write=True)
+        if "[succeed]" not in result.lower():
+            raise CameraError("Camera did not confirm the write")
+
+    async def _verify(self, kind, expected):
+        for attempt in range(3):
+            state = await self._read()
+            if getattr(state, kind) == expected:
+                return state
+            if attempt < 2:
+                await asyncio.sleep(0.5)
+        raise CameraError("Camera did not retain the requested setting")
+
+    async def set_motion_detection(self, *, enabled: bool | None = None,
+                                   sensitivity: int | None = None) -> CameraState:
+        """Change region 1 of camera motion detection, keeping its area."""
+        if "md_enabled" not in self.capabilities:
+            raise ValueError("Unsupported control")
+        if sensitivity is not None and (isinstance(sensitivity, bool) or int(sensitivity) != sensitivity
+                                        or not 1 <= sensitivity <= 100):
+            raise ValueError("Value outside supported range")
+        if enabled is not None and not isinstance(enabled, bool):
+            raise ValueError("Invalid setting")
+        async with self._lock:
+            current = parse_variables(await self._request([("cmd", "getmdattr")]))
+            region = {field: current.get(f"m1_{key}") for field, key in (
+                ("x", "x"), ("y", "y"), ("w", "w"), ("h", "h"), ("s", "sensitivity"),
+                ("t", "threshold"), ("enable", "enable"))}
+            if any(value is None or not value.isdecimal() for value in region.values()):
+                raise UnsupportedCamera("Unexpected motion detection response")
+            region.update(name="1", chn="1")
+            if enabled is not None:
+                region["enable"] = "1" if enabled else "0"
+            if sensitivity is not None:
+                region["s"] = str(int(sensitivity))
+            if region["enable"] == current.get("m1_enable") and region["s"] == current.get("m1_sensitivity"):
+                return await self._read()  # nothing to change; avoid a camera restart
+            await self._write([("cmd", "setmdattr")] + [(f"-{key}", region[key]) for key in MD_FIELDS])
+            if enabled is not None:
+                state = await self._verify("md_enabled", enabled)
+            if sensitivity is not None:
+                state = await self._verify("md_sensitivity", int(sensitivity))
+            return state
+
+    async def set_detection_type(self, option: str) -> CameraState:
+        """Camera-side object filter: plain motion or human/vehicle/pet."""
+        if "detection_type" not in self.capabilities:
+            raise ValueError("Unsupported control")
+        if option not in DETECTION_TYPES:
+            raise ValueError("Invalid option")
+        async with self._lock:
+            # The tested camera restarts after detection changes, so only
+            # settings that actually differ are written.
+            current = {}
+            for command in ("getsmdattr", "getsmdex"):
+                current.update(parse_variables(await self._request([("cmd", command)])))
+            current.update(parse_variables(await self._request(
+                [("cmd", "getmdalarm"), ("-aname", "type")])))
+            enable, alarm = ("0", "off") if option == "all" else ("1", "on")
+            if current.get("smd_enable") != enable:
+                await self._write([("cmd", "setsmdattr"), ("-smd_enable", enable)])
+            if option != "all" and current.get("smd_type") != DETECTION_TYPES[option]:
+                # Same fields as the camera's own page; keep rect and threshold.
+                await self._write([("cmd", "setsmdex"),
+                                   ("-smd_rect", current.get("smd_rect", "1")),
+                                   ("-smd_gthresh", current.get("smd_gthresh", "50")),
+                                   ("-smd_type", DETECTION_TYPES[option])])
+            if current.get("md_alarm_type") != alarm:
+                await self._write([("cmd", "setmdalarm"), ("-aname", "type"), ("-switch", alarm)])
+            return await self._verify("detection_type", option)
 
     async def set_number(self, kind: str, value: int) -> CameraState:
         """Write only a detected, bounded setting, then verify readback."""

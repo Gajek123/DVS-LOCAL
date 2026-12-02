@@ -9,7 +9,7 @@ from .entity import device_info
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities(DvsNumber(entry, kind) for kind in ("lamp_timeout", "ir_threshold")
+    async_add_entities(DvsNumber(entry, kind) for kind in ("lamp_timeout", "ir_threshold", "md_sensitivity")
                        if kind in entry.runtime_data.api.capabilities)
 
 
@@ -25,10 +25,15 @@ class DvsNumber(CoordinatorEntity, NumberEntity):
         self._attr_unique_id = f"{entry.entry_id}_{kind}"
         self._attr_translation_key = kind
         self._attr_device_info = device_info(entry)
-        self._attr_native_min_value = 5 if kind == "lamp_timeout" else 1
-        self._attr_native_max_value = 300 if kind == "lamp_timeout" else 1024
+        self._attr_native_min_value, self._attr_native_max_value, icon = {
+            "lamp_timeout": (5, 300, "mdi:timer-outline"),
+            "ir_threshold": (1, 1024, "mdi:theme-light-dark"),
+            "md_sensitivity": (1, 100, "mdi:motion-sensor"),
+        }[kind]
+        self._attr_icon = icon
         self._attr_native_unit_of_measurement = UnitOfTime.SECONDS if kind == "lamp_timeout" else None
-        self._attr_icon = "mdi:timer-outline" if kind == "lamp_timeout" else "mdi:theme-light-dark"
+        if kind == "md_sensitivity":
+            self._attr_mode = NumberMode.SLIDER
 
     @property
     def available(self):
@@ -40,7 +45,10 @@ class DvsNumber(CoordinatorEntity, NumberEntity):
 
     async def async_set_native_value(self, value):
         try:
-            state = await self.coordinator.api.set_number(self.kind, value)
+            if self.kind == "md_sensitivity":
+                state = await self.coordinator.api.set_motion_detection(sensitivity=int(value))
+            else:
+                state = await self.coordinator.api.set_number(self.kind, value)
         except (CameraError, ValueError) as err:
             await self.coordinator.async_request_refresh()
             raise HomeAssistantError(str(err)) from err

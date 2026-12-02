@@ -2,6 +2,28 @@
 
 Wszystkie istotne zmiany w integracji **DVS Local**. Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja zgodna z [SemVer](https://semver.org/lang/pl/).
 
+## [0.4.2] - 2026-12-01
+
+### Naprawiono
+- Encje ruchu nie powstawały (a stare pozostawały niedostępne), gdy przy starcie HA kamera jeszcze się uruchamiała i nie odpowiedziała na odczyt ustawień ONVIF. Teraz encje powstają, a integracja co 30 s ponawia odczyt, aż ONVIF będzie gotowy. Gdy ONVIF jest wyłączony w kamerze, stan jest sprawdzany co 5 minut.
+
+### Dodano
+- Komunikat w **Ustawienia → Naprawy**, gdy usługa ONVIF kamery nie odpowiada dłużej niż 2 minuty, z instrukcją restartu. Znika sam po ponownym połączeniu.
+- Ustawienia ONVIF kamery (włączony, port, wymóg logowania) w diagnostyce.
+- Ikona i logo integracji (`custom_components/dvs_local/brand/`, wersje jasne i ciemne). Wyświetlane w HA 2026.3 lub nowszym.
+- Nowe kody stanu: `onvif_settings_unavailable`, `onvif_disabled`.
+
+## [0.4.1] - 2026-12-01
+
+### Dodano
+- Przełącznik **Wykrywanie ruchu**: włącza i wyłącza detekcję ruchu w kamerze (obszar detekcji zachowany).
+- **Czułość wykrywania ruchu** (1–100).
+- **Rodzaj wykrywania**: każdy ruch, człowiek, człowiek lub pojazd, człowiek lub zwierzę, człowiek/pojazd/zwierzę (inteligentna identyfikacja kamery z wyzwalaniem łączonym).
+- Wszystkie zapisy są potwierdzane ponownym odczytem z kamery. Niezmienione ustawienia nie są wysyłane, bo testowana kamera restartuje się po każdej zmianie detekcji.
+
+### Zmieniono
+- **Podtrzymanie ruchu** (domyślnie 15 s) jest liczone od ostatniego zgłoszenia: każdy kolejny ruch przedłuża stan `on` o pełny czas podtrzymania.
+
 ## [0.4.0] - 2026-12-01
 
 ### Naprawiono

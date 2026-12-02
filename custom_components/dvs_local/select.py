@@ -7,7 +7,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DvsConfigEntry
-from .api import CameraError
+from homeassistant.const import EntityCategory
+
+from .api import CameraError, DETECTION_TYPES
 from .const import DOMAIN, INFRARED_MODES, LAMP_MODES
 from .coordinator import DvsCoordinator
 from .entity import device_info
@@ -15,8 +17,13 @@ from .entity import device_info
 
 async def async_setup_entry(hass: HomeAssistant, entry: DvsConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
-    async_add_entities(DvsSelect(entry, kind) for kind in ("lamp_mode", "infrared_mode")
+    async_add_entities(DvsSelect(entry, kind) for kind in ("lamp_mode", "infrared_mode", "detection_type")
                        if kind in entry.runtime_data.api.capabilities)
+
+
+OPTIONS = {"lamp_mode": (list(LAMP_MODES), "mdi:lightbulb-night"),
+           "infrared_mode": (list(INFRARED_MODES), "mdi:theme-light-dark"),
+           "detection_type": (list(DETECTION_TYPES), "mdi:account-search")}
 
 
 class DvsSelect(CoordinatorEntity[DvsCoordinator], SelectEntity):
@@ -27,14 +34,15 @@ class DvsSelect(CoordinatorEntity[DvsCoordinator], SelectEntity):
         self.kind = kind
         self._attr_unique_id = f"{entry.entry_id}_{kind}"
         self._attr_translation_key = kind
-        self._attr_options = list(LAMP_MODES if kind == "lamp_mode" else INFRARED_MODES)
-        self._attr_icon = "mdi:lightbulb-night" if kind == "lamp_mode" else "mdi:theme-light-dark"
+        self._attr_options, self._attr_icon = OPTIONS[kind]
+        if kind == "detection_type":
+            self._attr_entity_category = EntityCategory.CONFIG
         self._attr_device_info = device_info(entry)
 
     @property
     def available(self) -> bool:
         return super().available and (
-            self.kind == "lamp_mode" or self.coordinator.data.lamp_mode in (None, "normal")
+            self.kind != "infrared_mode" or self.coordinator.data.lamp_mode in (None, "normal")
         ) and getattr(self.coordinator.data, self.kind) is not None
 
     @property
@@ -43,8 +51,11 @@ class DvsSelect(CoordinatorEntity[DvsCoordinator], SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         try:
-            state = await self.coordinator.api.set_mode(self.kind, option)
-        except CameraError as err:
+            if self.kind == "detection_type":
+                state = await self.coordinator.api.set_detection_type(option)
+            else:
+                state = await self.coordinator.api.set_mode(self.kind, option)
+        except (CameraError, ValueError) as err:
             await self.coordinator.async_request_refresh()
             raise HomeAssistantError(str(err)) from err
         self.coordinator.async_set_updated_data(state)

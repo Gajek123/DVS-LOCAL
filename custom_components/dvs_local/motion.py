@@ -21,6 +21,7 @@ from .motion_network import callback_base
 _LOGGER = logging.getLogger(__name__)
 MAX_CALLBACK_LENGTH = 50
 DEFAULT_HOLD = 15
+REPAIR_AFTER = 120
 
 
 class CallbackTooLong(ValueError):
@@ -58,6 +59,8 @@ class DvsMotion:
         self.callback_url = None
         self._pullpoint_unsupported = False
         self._last_motion = None
+        self._refused_since = None
+        self._repair_shown = False
         self._hold_timer = None
 
     @property
@@ -176,24 +179,56 @@ class DvsMotion:
         self.task = self.hass.async_create_background_task(self.run(), f"DVS motion {self.entry.entry_id}")
         self.stop_listener = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._on_stop)
 
+    def _repair(self, show):
+        """Repairs entry when the camera's ONVIF service stays unreachable."""
+        if show == self._repair_shown:
+            return
+        try:
+            from homeassistant.helpers import issue_registry as ir
+            issue_id = f"onvif_unreachable_{self.entry.entry_id}"
+            if show:
+                ir.async_create_issue(self.hass, DOMAIN, issue_id, is_fixable=False,
+                    severity=ir.IssueSeverity.WARNING, translation_key="onvif_unreachable",
+                    translation_placeholders={"name": self.entry.title, "port": str(self.port)})
+            else:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        except (ImportError, AttributeError):
+            return  # Outside HA (tests) there is no issue registry.
+        self._repair_shown = show
+
     async def _on_stop(self, event):
         await self.stop()
 
+    async def _wait_for_onvif(self):
+        """ONVIF settings may be unreadable while the camera is booting, or
+        ONVIF may be switched off in the camera. Keep checking instead of
+        leaving motion permanently disabled until HA is restarted."""
+        while True:
+            if self.api.onvif.get("ov_enable") == "1":
+                try:
+                    port = int(self.entry.options.get("onvif_port", 0) or self.api.onvif.get("ov_port", "0"))
+                except (TypeError, ValueError):
+                    port = 0
+                if 1 <= port <= 65535:
+                    return port
+                self.error_code = "invalid_onvif_port"
+                self.status = "connection_error"
+            elif self.api.onvif.get("ov_enable") is None:
+                self.status, self.error_code = "connection_error", "onvif_settings_unavailable"
+            else:
+                self.status, self.error_code = "onvif_disabled", None
+            self.phase = "configuration"
+            self.notify()
+            await asyncio.sleep(30 if self.error_code else 300)
+            try:
+                await self.api.read_onvif()
+            except CameraError:
+                pass
+
     async def run(self):
         try:
-            try:
-                port = int(self.entry.options.get("onvif_port", 0) or self.api.onvif.get("ov_port", "0"))
-            except (TypeError, ValueError):
-                self.status = "connection_error"
-                self.error_code = "invalid_onvif_port"
-                self.phase = "configuration"
-                self.notify()
-                return
+            port = await self._wait_for_onvif()
             self.port = port
-            if self.api.onvif.get("ov_enable") != "1" or not 1 <= port <= 65535:
-                self.status = "onvif_disabled"
-                self.notify()
-                return
             self.client = OnvifPush(self.api.session, self.entry.data["host"], port,
                 self.entry.data["username"], self.entry.data["password"],
                 self.api.onvif.get("ov_authflag") == "1")
@@ -237,6 +272,8 @@ class DvsMotion:
                         self.phase = "listening"
                         self.error_code = None
                         self._last_warning = None
+                        self._refused_since = None
+                        self._repair(False)
                         self.notify()
                     if time.monotonic() >= self.client.renew_at:
                         self.phase = "renew"
@@ -268,6 +305,14 @@ class DvsMotion:
                     self.status = "connection_error"
                     self.state = MotionState()
                     await self.client.close()
+                    if self.error_code in ("connection_refused", "timeout"):
+                        # DVS firmware: a dead ONVIF service only returns after
+                        # a camera restart. Tell the user after 2 minutes.
+                        self._refused_since = self._refused_since or time.monotonic()
+                        if time.monotonic() - self._refused_since >= REPAIR_AFTER:
+                            self._repair(True)
+                    else:
+                        self._refused_since = None
                     warning = (self.phase, self.error_code)
                     if warning != self._last_warning:
                         _LOGGER.warning("DVS motion: phase=%s, error=%s, ONVIF port=%s; retry in 30s",
@@ -298,6 +343,7 @@ class DvsMotion:
                 self.notify()
 
     async def stop(self):
+        self._repair(False)
         if self._hold_timer:
             self._hold_timer.cancel()
             self._hold_timer = None
