@@ -2,7 +2,7 @@
 
 **DVS cameras in Home Assistant, fully local.**
 
-![version](https://img.shields.io/badge/version-0.4.2-blue) ![HA](https://img.shields.io/badge/Home%20Assistant-2025.1%2B-41BDF5) ![HACS](https://img.shields.io/badge/HACS-custom-orange) ![IoT class](https://img.shields.io/badge/IoT-local-green)
+![version](https://img.shields.io/badge/version-0.5.0-blue) ![HA](https://img.shields.io/badge/Home%20Assistant-2025.1%2B-41BDF5) ![HACS](https://img.shields.io/badge/HACS-custom-orange) ![IoT class](https://img.shields.io/badge/IoT-local-green)
 
 🇵🇱 [Wersja polska](README.pl.md)
 
@@ -26,6 +26,12 @@ A Home Assistant custom integration for **DVS** IP cameras (and related OEM came
 - ONVIF PullPoint for cameras that support it, with automatic fallback to push.
 - Workaround for a known DVS firmware bug: a short callback address that does not crash the camera's ONVIF service.
 - Recovers on its own after a camera or HA restart, and raises an entry in **Settings → Repairs** when the camera's ONVIF service stops responding.
+
+### 🎯 Pan/tilt (PTZ), only on PTZ cameras
+- Step buttons: up, down, left, right, zoom in/out, home, horizontal and vertical patrol, stop.
+- **Movement speed** (1–63) and **step time** (0.1–5 s).
+- **Saved positions 1–16**: go to a position, save the current view under a number, delete a position. Numbers match the camera's web panel.
+- Fixed (bullet) cameras get none of these entities; detection uses the model code and can be overridden in the options.
 
 ### 📷 Picture
 - **Live view** entity: JPEG snapshot plus RTSP stream (sub or main), or snapshot-only mode.
@@ -53,6 +59,9 @@ There is no model list. At startup the integration probes which functions the ca
 | Camera connection, Motion event connection | `binary_sensor` | diagnostic |
 | Model, Firmware, Hardware version, SD card status | `sensor` | diagnostic |
 | Live view | `camera` | JPEG / RTSP |
+| Pan up/down/left/right, Zoom in/out, Home position, Horizontal/Vertical patrol, Stop movement, Save/Delete position | `button` | PTZ cameras only |
+| Movement speed, Movement step time, Position number to save | `number` | PTZ cameras only |
+| Go to position | `select` | `1`–`16`, PTZ cameras only |
 
 ## Installation
 
@@ -68,7 +77,7 @@ There is no model list. At startup the integration probes which functions the ca
 1. **Settings → Devices & services → Add integration → DVS Local**.
 2. Enter the IP or hostname (without `http://`), HTTP port (80 by default), username and password.
 3. Motion requires ONVIF to be enabled in the camera. The integration reads the port and authentication setting itself.
-4. Options (**Configure**): receive motion, motion source (`auto` / `pullpoint` / `push`), motion hold, local HA address for push, ONVIF port, view type.
+4. Options (**Configure**): receive motion, motion source (`auto` / `pullpoint` / `push`), motion hold, PTZ controls (`auto` / `on` / `off`), local HA address for push, ONVIF port, view type.
 
 ## Automation example
 
@@ -111,7 +120,7 @@ Home Assistant 2026.11. Other cameras exposing `/web/cgi-bin/hi3510/param.cgi` s
 | `authentication_failed` | Check the credentials (integration menu → **Reconfigure**) |
 | **Motion** is `unknown` | Connected, but the camera has not reported motion yet |
 
-Cause codes and history (in Polish): [CHANGELOG.md](CHANGELOG.md), [UPDATE_0.4.2.md](UPDATE_0.4.2.md), [UPDATE_0.4.1.md](UPDATE_0.4.1.md), [UPDATE_0.4.0.md](UPDATE_0.4.0.md).
+Cause codes and history (in Polish): [CHANGELOG.md](CHANGELOG.md), [UPDATE_0.5.0.md](UPDATE_0.5.0.md), [UPDATE_0.4.2.md](UPDATE_0.4.2.md), [UPDATE_0.4.1.md](UPDATE_0.4.1.md), [UPDATE_0.4.0.md](UPDATE_0.4.0.md).
 
 ## Development
 
@@ -120,4 +129,4 @@ python -m pip install -r requirements-test.txt
 python -m pytest tests -q
 ```
 
-75 tests run against local servers that simulate the camera's CGI and ONVIF services, without installing Home Assistant.
+91 tests run against local servers that simulate the camera's CGI and ONVIF services, without installing Home Assistant.

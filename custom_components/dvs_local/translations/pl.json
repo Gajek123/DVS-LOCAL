@@ -70,6 +70,9 @@
           "human_pet": "Człowiek lub zwierzę",
           "human_vehicle_pet": "Człowiek, pojazd lub zwierzę"
         }
+      },
+      "ptz_preset": {
+        "name": "Przejdź do pozycji"
       }
     },
     "number": {
@@ -81,6 +84,15 @@
       },
       "md_sensitivity": {
         "name": "Czułość wykrywania ruchu"
+      },
+      "ptz_speed": {
+        "name": "Prędkość obrotu"
+      },
+      "ptz_step_time": {
+        "name": "Czas kroku ruchu"
+      },
+      "ptz_preset_slot": {
+        "name": "Numer pozycji do zapisu"
       }
     },
     "sensor": {
@@ -117,6 +129,44 @@
       "motion_detection": {
         "name": "Wykrywanie ruchu"
       }
+    },
+    "button": {
+      "ptz_up": {
+        "name": "Obrót w górę"
+      },
+      "ptz_down": {
+        "name": "Obrót w dół"
+      },
+      "ptz_left": {
+        "name": "Obrót w lewo"
+      },
+      "ptz_right": {
+        "name": "Obrót w prawo"
+      },
+      "ptz_zoom_in": {
+        "name": "Przybliż"
+      },
+      "ptz_zoom_out": {
+        "name": "Oddal"
+      },
+      "ptz_home": {
+        "name": "Pozycja domowa"
+      },
+      "ptz_stop": {
+        "name": "Zatrzymaj ruch"
+      },
+      "ptz_patrol_horizontal": {
+        "name": "Patrol poziomy"
+      },
+      "ptz_patrol_vertical": {
+        "name": "Patrol pionowy"
+      },
+      "ptz_save_preset": {
+        "name": "Zapisz pozycję"
+      },
+      "ptz_delete_preset": {
+        "name": "Usuń pozycję"
+      }
     }
   },
   "options": {
@@ -127,6 +177,7 @@
         "data": {
           "enable_motion": "Odbieraj zdarzenia ruchu",
           "motion_mode": "Źródło ruchu: auto = PullPoint, potem push; pullpoint = HA odpytuje kamerę; push = kamera wywołuje HA",
+          "ptz_mode": "Sterowanie obrotem (PTZ): auto = tylko kamery z silnikami, on = zawsze, off = wyłączone",
           "motion_hold": "Podtrzymanie ruchu w sekundach (0 = surowy stan z kamery)",
           "callback_url": "Lokalny adres HTTP Home Assistant (opcjonalny)",
           "onvif_port": "Port ONVIF (0 = odczytaj z kamery)",

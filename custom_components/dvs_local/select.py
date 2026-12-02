@@ -13,12 +13,16 @@ from .api import CameraError, DETECTION_TYPES
 from .const import DOMAIN, INFRARED_MODES, LAMP_MODES
 from .coordinator import DvsCoordinator
 from .entity import device_info
+from .ptz import DvsPtzPresetSelect, ptz_enabled
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DvsConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
-    async_add_entities(DvsSelect(entry, kind) for kind in ("lamp_mode", "infrared_mode", "detection_type")
-                       if kind in entry.runtime_data.api.capabilities)
+    entities = [DvsSelect(entry, kind) for kind in ("lamp_mode", "infrared_mode", "detection_type")
+                if kind in entry.runtime_data.api.capabilities]
+    if ptz_enabled(entry):
+        entities.append(DvsPtzPresetSelect(entry))
+    async_add_entities(entities)
 
 
 OPTIONS = {"lamp_mode": (list(LAMP_MODES), "mdi:lightbulb-night"),

@@ -6,11 +6,15 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import CameraError
 from .entity import device_info
+from .ptz import NUMBERS, DvsPtzNumber, ptz_enabled
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities(DvsNumber(entry, kind) for kind in ("lamp_timeout", "ir_threshold", "md_sensitivity")
-                       if kind in entry.runtime_data.api.capabilities)
+    entities = [DvsNumber(entry, kind) for kind in ("lamp_timeout", "ir_threshold", "md_sensitivity")
+                if kind in entry.runtime_data.api.capabilities]
+    if ptz_enabled(entry):
+        entities.extend(DvsPtzNumber(entry, key) for key in NUMBERS)
+    async_add_entities(entities)
 
 
 class DvsNumber(CoordinatorEntity, NumberEntity):

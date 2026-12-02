@@ -2,6 +2,15 @@
 
 Wszystkie istotne zmiany w integracji **DVS Local**. Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja zgodna z [SemVer](https://semver.org/lang/pl/).
 
+## [0.5.0] - 2026-12-02
+
+### Dodano
+- Sterowanie obrotem (PTZ) dla kamer obrotowych: obrót w 4 kierunkach krokami, zoom, pozycja domowa, patrol poziomy i pionowy, zatrzymanie.
+- **Prędkość obrotu** (1–63) i **Czas kroku ruchu** (0,1–5 s), pamiętane przez HA.
+- Zapisane pozycje 1–16: przejście do pozycji, zapis bieżącej pozycji pod wybranym numerem, usuwanie.
+- Rozpoznawanie kamery obrotowej po kodzie modelu oraz opcja **Sterowanie obrotem (PTZ)**: `auto` / `on` / `off`.
+- Diagnostyka: wykrycie PTZ i ustawienia silników kamery.
+
 ## [0.4.2] - 2026-12-01
 
 ### Naprawiono

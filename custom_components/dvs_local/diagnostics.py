@@ -6,10 +6,13 @@ async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     motion = coordinator.motion
     return {
-        "integration_version": "0.4.2",
+        "integration_version": "0.5.0",
         "capabilities": sorted(coordinator.api.capabilities),
         "onvif_settings": dict(coordinator.api.onvif),
         "onvif_settings_unreadable_at_setup": coordinator.api.onvif_unreadable,
+        "ptz_detected": "ptz" in coordinator.api.capabilities,
+        "ptz_mode_option": entry.options.get("ptz_mode", "auto"),
+        "motor_settings": dict(coordinator.api.motor),
         "state": asdict(coordinator.data),
         "last_update_success": coordinator.last_update_success,
         "motion": {

@@ -10,7 +10,7 @@ from .coordinator import DvsCoordinator
 from .motion import DvsMotion
 from .media import CameraMedia
 
-PLATFORMS = [Platform.SELECT, Platform.NUMBER, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.CAMERA, Platform.SWITCH]
+PLATFORMS = [Platform.SELECT, Platform.NUMBER, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.CAMERA, Platform.SWITCH, Platform.BUTTON]
 type DvsConfigEntry = ConfigEntry[DvsCoordinator]
 
 

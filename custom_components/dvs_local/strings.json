@@ -70,6 +70,9 @@
           "human_pet": "Person or pet",
           "human_vehicle_pet": "Person, vehicle or pet"
         }
+      },
+      "ptz_preset": {
+        "name": "Go to position"
       }
     },
     "number": {
@@ -81,6 +84,15 @@
       },
       "md_sensitivity": {
         "name": "Motion detection sensitivity"
+      },
+      "ptz_speed": {
+        "name": "Movement speed"
+      },
+      "ptz_step_time": {
+        "name": "Movement step time"
+      },
+      "ptz_preset_slot": {
+        "name": "Position number to save"
       }
     },
     "sensor": {
@@ -117,6 +129,44 @@
       "motion_detection": {
         "name": "Motion detection"
       }
+    },
+    "button": {
+      "ptz_up": {
+        "name": "Pan/tilt up"
+      },
+      "ptz_down": {
+        "name": "Pan/tilt down"
+      },
+      "ptz_left": {
+        "name": "Pan left"
+      },
+      "ptz_right": {
+        "name": "Pan right"
+      },
+      "ptz_zoom_in": {
+        "name": "Zoom in"
+      },
+      "ptz_zoom_out": {
+        "name": "Zoom out"
+      },
+      "ptz_home": {
+        "name": "Home position"
+      },
+      "ptz_stop": {
+        "name": "Stop movement"
+      },
+      "ptz_patrol_horizontal": {
+        "name": "Horizontal patrol"
+      },
+      "ptz_patrol_vertical": {
+        "name": "Vertical patrol"
+      },
+      "ptz_save_preset": {
+        "name": "Save position"
+      },
+      "ptz_delete_preset": {
+        "name": "Delete position"
+      }
     }
   },
   "options": {
@@ -127,6 +177,7 @@
         "data": {
           "enable_motion": "Receive motion events",
           "motion_mode": "Motion source: auto = PullPoint, then push; pullpoint = HA polls the camera; push = camera calls HA",
+          "ptz_mode": "Pan/tilt (PTZ) controls: auto = only for cameras with motors, on, off",
           "motion_hold": "Motion hold time in seconds (0 = show the camera's raw on/off)",
           "callback_url": "Local Home Assistant HTTP URL (optional)",
           "onvif_port": "ONVIF port (0 = read from camera)",

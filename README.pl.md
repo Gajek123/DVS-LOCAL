@@ -2,7 +2,7 @@
 
 **Kamery DVS w Home Assistant, w pełni lokalnie.**
 
-![version](https://img.shields.io/badge/version-0.4.2-blue) ![HA](https://img.shields.io/badge/Home%20Assistant-2025.1%2B-41BDF5) ![HACS](https://img.shields.io/badge/HACS-custom-orange) ![IoT class](https://img.shields.io/badge/IoT-local-green)
+![version](https://img.shields.io/badge/version-0.5.0-blue) ![HA](https://img.shields.io/badge/Home%20Assistant-2025.1%2B-41BDF5) ![HACS](https://img.shields.io/badge/HACS-custom-orange) ![IoT class](https://img.shields.io/badge/IoT-local-green)
 
 🇬🇧 [English version](README.md)
 
@@ -26,6 +26,12 @@ Integracja niestandardowa Home Assistant dla kamer IP **DVS** (i pokrewnych OEM 
 - ONVIF PullPoint dla kamer, które go obsługują, z automatycznym przejściem na push.
 - Obejście znanego błędu firmware DVS: krótki adres zwrotny, który nie zawiesza usługi ONVIF kamery.
 - Samodzielne wznawianie po restarcie kamery lub HA oraz komunikat w **Ustawienia → Naprawy**, gdy usługa ONVIF kamery przestanie odpowiadać.
+
+### 🎯 Obrót (PTZ), tylko kamery obrotowe
+- Przyciski krokowe: góra, dół, lewo, prawo, przybliż/oddal, pozycja domowa, patrol poziomy i pionowy, zatrzymanie.
+- **Prędkość obrotu** (1–63) i **czas kroku ruchu** (0,1–5 s).
+- **Zapisane pozycje 1–16**: przejście do pozycji, zapis bieżącego widoku pod numerem, usuwanie. Numeracja jak w panelu WWW kamery.
+- Kamery stałe (tubowe) nie dostają tych encji; rozpoznanie po kodzie modelu, z możliwością zmiany w opcjach.
 
 ### 📷 Obraz
 - Encja **Podgląd**: zdjęcie JPEG oraz strumień RTSP (pomocniczy lub główny) albo tryb tylko zdjęć.
@@ -53,6 +59,9 @@ Integracja nie korzysta z listy modeli. Przy starcie sprawdza, które funkcje ka
 | Połączenie z kamerą, Połączenie zdarzeń ruchu | `binary_sensor` | diagnostyka |
 | Model, Firmware, Wersja sprzętu, Stan karty SD | `sensor` | diagnostyka |
 | Podgląd | `camera` | JPEG / RTSP |
+| Obrót w górę/dół/lewo/prawo, Przybliż/Oddal, Pozycja domowa, Patrol poziomy/pionowy, Zatrzymaj ruch, Zapisz/Usuń pozycję | `button` | tylko kamery obrotowe |
+| Prędkość obrotu, Czas kroku ruchu, Numer pozycji do zapisu | `number` | tylko kamery obrotowe |
+| Przejdź do pozycji | `select` | `1`–`16`, tylko kamery obrotowe |
 
 ## Instalacja
 
@@ -68,7 +77,7 @@ Integracja nie korzysta z listy modeli. Przy starcie sprawdza, które funkcje ka
 1. **Ustawienia → Urządzenia i usługi → Dodaj integrację → DVS Local**.
 2. Wpisz IP lub nazwę hosta (bez `http://`), port HTTP (domyślnie 80), użytkownika i hasło.
 3. Do odbioru ruchu w kamerze musi być włączony ONVIF. Port i wymóg logowania integracja odczyta sama.
-4. Opcje (**Konfiguruj**): odbiór ruchu, źródło ruchu (`auto` / `pullpoint` / `push`), podtrzymanie ruchu, lokalny adres HA dla push, port ONVIF, rodzaj podglądu.
+4. Opcje (**Konfiguruj**): odbiór ruchu, źródło ruchu (`auto` / `pullpoint` / `push`), podtrzymanie ruchu, sterowanie obrotem (`auto` / `on` / `off`), lokalny adres HA dla push, port ONVIF, rodzaj podglądu.
 
 ## Przykład automatyzacji
 
@@ -111,7 +120,7 @@ Home Assistant 2026.11. Inne kamery z API `/web/cgi-bin/hi3510/param.cgi` powinn
 | `authentication_failed` | Sprawdź dane logowania (menu integracji → **Zmień konfigurację**) |
 | **Ruch** `unknown` | Połączenie działa, kamera nie zgłosiła jeszcze ruchu |
 
-Szczegóły kodów i historia zmian: [CHANGELOG.md](CHANGELOG.md), [UPDATE_0.4.2.md](UPDATE_0.4.2.md), [UPDATE_0.4.1.md](UPDATE_0.4.1.md), [UPDATE_0.4.0.md](UPDATE_0.4.0.md).
+Szczegóły kodów i historia zmian: [CHANGELOG.md](CHANGELOG.md), [UPDATE_0.5.0.md](UPDATE_0.5.0.md), [UPDATE_0.4.2.md](UPDATE_0.4.2.md), [UPDATE_0.4.1.md](UPDATE_0.4.1.md), [UPDATE_0.4.0.md](UPDATE_0.4.0.md).
 
 ## Rozwój
 
@@ -120,4 +129,4 @@ python -m pip install -r requirements-test.txt
 python -m pytest tests -q
 ```
 
-75 testów działa na lokalnych serwerach symulujących CGI i ONVIF kamery, bez instalacji Home Assistant.
+91 testów działa na lokalnych serwerach symulujących CGI i ONVIF kamery, bez instalacji Home Assistant.

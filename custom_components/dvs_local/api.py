@@ -66,6 +66,19 @@ class CameraState:
 # together with motion (camera "linkage trigger").
 DETECTION_TYPES = {"all": None, "human": "0", "human_vehicle": "1",
                    "human_pet": "2", "human_vehicle_pet": "3"}
+def is_ptz_model(model: str | None) -> bool:
+    """Model codes encode the motor: ...N0Po... = fixed, ...N0Pm... = pan/tilt.
+
+    Verified on C6F0SoZ3N0PoL2 (bullet) and C6F0SgZ0N0PmL2 (pan/tilt). Other
+    letters are treated as motorised; the PTZ option can override detection.
+    """
+    match = re.search(r"N\dP([a-z])", model or "")
+    return bool(match) and match.group(1) != "o"
+
+
+PTZ_STEP_ACTIONS = ("up", "down", "left", "right", "zoomin", "zoomout", "focusin", "focusout")
+PTZ_ACTIONS = PTZ_STEP_ACTIONS + ("stop", "home", "hscan", "vscan")
+PTZ_PRESETS = 16
 MD_FIELDS = ("name", "x", "y", "w", "h", "s", "t", "enable", "chn")
 
 
@@ -86,12 +99,14 @@ class CameraApi:
         self.onvif: dict[str, str] = {}
         self.onvif_unreadable = False
         self._extra_commands: list[str] = []
+        self.ptz_url = self.base_url / "web/cgi-bin/hi3510/ptzctrl.cgi"
+        self.motor: dict[str, str] = {}
 
-    async def _request(self, params: list[tuple[str, str]], *, write: bool = False) -> str:
+    async def _request(self, params: list[tuple[str, str]], *, write: bool = False, url: URL | None = None) -> str:
         kwargs = {"data" if write else "params": params}
         try:
             async with self.session.request(
-                "POST" if write else "GET", self.url, **kwargs, headers=self._headers,
+                "POST" if write else "GET", url or self.url, **kwargs, headers=self._headers,
                 timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False,
             ) as response:
                 if response.status in (401, 403):
@@ -180,8 +195,18 @@ class CameraApi:
             except CameraError:
                 self.onvif = {}
                 self.onvif_unreadable = True  # e.g. camera still booting
+            # Motor settings are informative only: fixed (bullet) cameras with
+            # the same firmware also answer getmotorattr. Never move the camera here.
+            try:
+                self.motor = parse_variables(await self._request([("cmd", "getmotorattr")]))
+            except CameraAuthError:
+                raise
+            except CameraError:
+                self.motor = {}
             state = await self._read()
             self.capabilities = {key for key in state.__dataclass_fields__ if getattr(state, key) is not None}
+            if is_ptz_model(state.model):
+                self.capabilities.add("ptz")
             return state
 
     async def _read_onvif(self):
@@ -289,6 +314,44 @@ class CameraApi:
             if current.get("md_alarm_type") != alarm:
                 await self._write([("cmd", "setmdalarm"), ("-aname", "type"), ("-switch", alarm)])
             return await self._verify("detection_type", option)
+
+    @staticmethod
+    def _check_ptz_reply(text):
+        if "[error]" in text.lower() or "invalid" in text.lower():
+            raise CameraError("Camera rejected the PTZ command")
+
+    async def ptz(self, action: str, speed: int = 45) -> None:
+        """Send one PTZ command exactly like the camera's own page."""
+        if action not in PTZ_ACTIONS:
+            raise ValueError("Invalid PTZ action")
+        if isinstance(speed, bool) or int(speed) != speed or not 1 <= speed <= 63:
+            raise ValueError("Speed outside supported range")
+        async with self._lock:
+            self._check_ptz_reply(await self._request(
+                [("-step", "0"), ("-act", action), ("-speed", str(int(speed)))], url=self.ptz_url))
+
+    async def ptz_step(self, action: str, speed: int, seconds: float) -> None:
+        """Move for a bounded time, then always send stop."""
+        if action not in PTZ_STEP_ACTIONS:
+            raise ValueError("Invalid PTZ action")
+        if not 0.1 <= seconds <= 10:
+            raise ValueError("Step outside supported range")
+        await self.ptz(action, speed)
+        try:
+            await asyncio.sleep(seconds)
+        finally:
+            await self.ptz("stop", speed)
+
+    async def preset(self, action: str, number: int) -> None:
+        """goto / save / delete a preset; numbers are 1-based as in the camera page."""
+        if action not in ("goto", "save", "delete"):
+            raise ValueError("Invalid preset action")
+        if isinstance(number, bool) or int(number) != number or not 1 <= number <= PTZ_PRESETS:
+            raise ValueError("Preset outside supported range")
+        act, status = {"goto": ("goto", "1"), "save": ("set", "1"), "delete": ("set", "0")}[action]
+        async with self._lock:
+            self._check_ptz_reply(await self._request(
+                [("cmd", "preset"), ("-act", act), ("-status", status), ("-number", str(int(number) - 1))]))
 
     async def set_number(self, kind: str, value: int) -> CameraState:
         """Write only a detected, bounded setting, then verify readback."""

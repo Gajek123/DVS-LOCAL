@@ -102,6 +102,7 @@ class DvsOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(step_id="init", errors=errors, data_schema=vol.Schema({
             vol.Required("enable_motion", default=options.get("enable_motion", True)): bool,
             vol.Required("motion_mode", default=options.get("motion_mode", "auto")): vol.In(["auto", "pullpoint", "push"]),
+            vol.Required("ptz_mode", default=options.get("ptz_mode", "auto")): vol.In(["auto", "on", "off"]),
             vol.Required("motion_hold", default=options.get("motion_hold", 15)): vol.All(vol.Coerce(int), vol.Range(min=0, max=600)),
             vol.Optional("callback_url", default=options.get("callback_url", "")): str,
             vol.Optional("onvif_port", default=options.get("onvif_port", 0)): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
