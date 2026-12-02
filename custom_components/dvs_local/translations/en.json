@@ -94,6 +94,11 @@
       "motion_connection": {
         "name": "Motion event connection"
       }
+    },
+    "camera": {
+      "camera": {
+        "name": "Live view"
+      }
     }
   },
   "options": {
@@ -103,7 +108,9 @@
         "description": "ONVIF pushes events to HA over the LAN. Leave the callback base URL empty for automatic selection, or enter the local HTTP address of HA.",
         "data": {
           "enable_motion": "Receive motion events",
-          "callback_url": "Local Home Assistant HTTP URL (optional)"
+          "callback_url": "Local Home Assistant HTTP URL (optional)",
+          "onvif_port": "ONVIF port (0 = read from camera)",
+          "stream_profile": "View: sub = substream, main = main stream, snapshot = stills"
         }
       }
     },

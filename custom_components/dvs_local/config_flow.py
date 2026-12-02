@@ -102,4 +102,6 @@ class DvsOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(step_id="init", errors=errors, data_schema=vol.Schema({
             vol.Required("enable_motion", default=options.get("enable_motion", True)): bool,
             vol.Optional("callback_url", default=options.get("callback_url", "")): str,
+            vol.Optional("onvif_port", default=options.get("onvif_port", 0)): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
+            vol.Required("stream_profile", default=options.get("stream_profile", "sub")): vol.In(["sub", "main", "snapshot"]),
         }))

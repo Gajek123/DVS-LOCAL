@@ -3,6 +3,7 @@ import asyncio
 from contextlib import suppress
 from datetime import datetime, timezone
 import ipaddress
+import logging
 import time
 
 from aiohttp import web
@@ -11,9 +12,12 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.helpers.network import get_url, NoURLAvailableError
 from yarl import URL
 
-from .api import CameraError
+from .api import CameraError, CameraAuthError, parse_variables
 from .const import DOMAIN
-from .onvif import MotionState, OnvifPush, motion_events
+from .onvif import MotionState, OnvifPush, OnvifConnectionError, motion_events
+from .motion_network import callback_base
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class DvsMotion:
@@ -29,6 +33,11 @@ class DvsMotion:
         self.registered = False
         self.stop_listener = None
         self.allowed_sources = set()
+        self.error_code = None
+        self.phase = "starting"
+        self.port = None
+        self.last_attempt = None
+        self._last_warning = None
 
     @property
     def active(self):
@@ -45,6 +54,8 @@ class DvsMotion:
     async def handle(self, hass, webhook_id, request):
         try:
             peer = ipaddress.ip_address(request.remote or "")
+            if isinstance(peer, ipaddress.IPv6Address) and peer.ipv4_mapped:
+                peer = peer.ipv4_mapped
             if peer not in self.allowed_sources:
                 return web.Response(status=403)
             body = bytearray()
@@ -72,7 +83,15 @@ class DvsMotion:
 
     async def run(self):
         try:
-            port = int(self.api.onvif.get("ov_port", "0"))
+            try:
+                port = int(self.entry.options.get("onvif_port", 0) or self.api.onvif.get("ov_port", "0"))
+            except (TypeError, ValueError):
+                self.status = "connection_error"
+                self.error_code = "invalid_onvif_port"
+                self.phase = "configuration"
+                self.notify()
+                return
+            self.port = port
             if self.api.onvif.get("ov_enable") != "1" or not 1 <= port <= 65535:
                 self.status = "onvif_disabled"
                 self.notify()
@@ -82,17 +101,21 @@ class DvsMotion:
                 self.api.onvif.get("ov_authflag") == "1")
             while True:
                 try:
+                    self.last_attempt = datetime.now(timezone.utc)
                     if not self.registered:
-                        base = self.entry.options.get("callback_url")
-                        if not base:
-                            base = get_url(self.hass, allow_external=False, allow_cloud=False, prefer_external=False)
-                            # Old camera firmware often cannot resolve mDNS names.
-                            if self.hass.config.api and URL(base).scheme == "http":
-                                base = str(URL(base).with_host(self.hass.config.api.local_ip))
-                        parsed = URL(base)
-                        if parsed.scheme != "http" or not parsed.host or parsed.user or parsed.query_string or parsed.fragment:
-                            raise ValueError("A local HTTP callback URL is required")
-                        callback_url = str(parsed).rstrip("/") + webhook.async_generate_path(self.hook_id)
+                        self.phase = "callback_address"
+                        config = self.hass.config.api
+                        override = self.entry.options.get("callback_url")
+                        try:
+                            base = callback_base(override, getattr(config, 'local_ip', None),
+                                getattr(config, 'port', None), getattr(config, 'use_ssl', False))
+                        except ValueError:
+                            if override:
+                                raise
+                            base = callback_base(None, fallback=get_url(self.hass,
+                                allow_external=False, allow_cloud=False, prefer_external=False))
+                        callback_url = base + webhook.async_generate_path(self.hook_id)
+                        self.phase = "resolve_camera"
                         resolved = await asyncio.get_running_loop().getaddrinfo(self.entry.data["host"], port)
                         self.allowed_sources = {ipaddress.ip_address(item[4][0]) for item in resolved}
                         webhook.async_register(self.hass, DOMAIN, "DVS motion", self.hook_id,
@@ -100,17 +123,44 @@ class DvsMotion:
                         self.registered = True
                     if self.client.subscription is None:
                         self.state = MotionState()
+                        self.phase = "discover_events"
                         await self.client.discover()
+                        self.phase = "subscribe"
                         await self.client.subscribe(callback_url)
                         self.status = "receiving" if self.state.value is not None else "waiting_for_event"
                     elif time.monotonic() >= self.client.renew_at:
+                        self.phase = "renew"
                         await self.client.renew()
+                    self.phase = "listening"
+                    self.error_code = None
+                    self._last_warning = None
                     self.notify()
                     await asyncio.sleep(max(0.2, min(5, self.client.renew_at - time.monotonic())))
-                except (CameraError, OSError, ValueError, NoURLAvailableError):
+                except (CameraError, OSError, ValueError, NoURLAvailableError) as err:
+                    self.error_code = (err.code if isinstance(err, OnvifConnectionError) else
+                        "authentication_failed" if isinstance(err, CameraAuthError) else
+                        "callback_address_missing" if self.phase == "callback_address" else
+                        "protocol_error" if isinstance(err, CameraError) else "network_or_configuration_error")
                     self.status = "connection_error"
                     self.state = MotionState()
                     await self.client.close()
+                    warning = (self.phase, self.error_code)
+                    if warning != self._last_warning:
+                        _LOGGER.warning("DVS motion: phase=%s, error=%s, ONVIF port=%s; retry in 30s",
+                                        self.phase, self.error_code, self.port)
+                        self._last_warning = warning
+                    self.notify()
+                    await asyncio.sleep(30)
+                except Exception as err:
+                    # Keep retrying after an unexpected runtime error; do not expose raw URLs.
+                    self.error_code = "unexpected_error"
+                    self.status = "connection_error"
+                    self.state = MotionState()
+                    await self.client.close()
+                    warning = (self.phase, type(err).__name__)
+                    if warning != self._last_warning:
+                        _LOGGER.error("DVS motion stopped in phase %s (%s); retry in 30s", *warning)
+                        self._last_warning = warning
                     self.notify()
                     await asyncio.sleep(30)
         finally:

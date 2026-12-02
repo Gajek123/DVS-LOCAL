@@ -94,6 +94,11 @@
       "motion_connection": {
         "name": "Połączenie zdarzeń ruchu"
       }
+    },
+    "camera": {
+      "camera": {
+        "name": "Podgląd"
+      }
     }
   },
   "options": {
@@ -103,7 +108,9 @@
         "description": "ONVIF wysyła zdarzenia do HA w sieci lokalnej. Puste pole adresu oznacza automatyczny wybór. Jeśli kamera nie dostarcza zdarzeń, wpisz lokalny adres HTTP Home Assistant, np. http://ADRES_HA:8123.",
         "data": {
           "enable_motion": "Odbieraj zdarzenia ruchu",
-          "callback_url": "Lokalny adres HTTP Home Assistant (opcjonalny)"
+          "callback_url": "Lokalny adres HTTP Home Assistant (opcjonalny)",
+          "onvif_port": "Port ONVIF (0 = odczytaj z kamery)",
+          "stream_profile": "Obraz: sub = pomocniczy, main = główny, snapshot = zdjęcia"
         }
       }
     },

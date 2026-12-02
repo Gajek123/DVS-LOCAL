@@ -8,8 +8,9 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from .api import CameraApi, CameraError, CameraAuthError
 from .coordinator import DvsCoordinator
 from .motion import DvsMotion
+from .media import CameraMedia
 
-PLATFORMS = [Platform.SELECT, Platform.NUMBER, Platform.SENSOR, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SELECT, Platform.NUMBER, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.CAMERA]
 type DvsConfigEntry = ConfigEntry[DvsCoordinator]
 
 
@@ -24,6 +25,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DvsConfigEntry) -> bool:
     coordinator = DvsCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    coordinator.media = CameraMedia(api, entry.data['username'], entry.data['password'])
+    await coordinator.media.discover()
     if api.onvif.get("ov_enable") == "1" and entry.options.get("enable_motion", True):
         coordinator.motion = DvsMotion(hass, entry, api)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

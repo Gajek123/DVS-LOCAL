@@ -16,6 +16,7 @@ class DvsCoordinator(DataUpdateCoordinator[CameraState]):
                          config_entry=entry, update_interval=timedelta(seconds=30))
         self.api = api
         self.motion = None
+        self.media = None
 
     async def _async_update_data(self) -> CameraState:
         try:

@@ -14,6 +14,13 @@ from yarl import URL
 
 from .api import CameraError, CameraAuthError
 
+
+class OnvifConnectionError(CameraError):
+    """Safe error code without a URL or credential-bearing response."""
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
 SOAP = "http://www.w3.org/2003/05/soap-envelope"
 WSA = "http://www.w3.org/2005/08/addressing"
 WSNT = "http://docs.oasis-open.org/wsn/b-2"
@@ -144,8 +151,13 @@ class OnvifPush:
                 if response.status != 200:
                     raise CameraError("ONVIF HTTP error")
                 return root
-        except (aiohttp.ClientError, TimeoutError) as err:
-            raise CameraError("Cannot communicate with ONVIF") from err
+        except aiohttp.ClientConnectorError as err:
+            refused = isinstance(err.os_error, ConnectionRefusedError)
+            raise OnvifConnectionError("connection_refused" if refused else "network_error") from err
+        except TimeoutError as err:
+            raise OnvifConnectionError("timeout") from err
+        except aiohttp.ClientError as err:
+            raise OnvifConnectionError("network_error") from err
 
     async def discover(self):
         root = await self.soap(self.origin / "onvif/device_service",
