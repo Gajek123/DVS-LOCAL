@@ -120,7 +120,7 @@ Home Assistant 2026.11. Other cameras exposing `/web/cgi-bin/hi3510/param.cgi` s
 | `authentication_failed` | Check the credentials (integration menu → **Reconfigure**) |
 | **Motion** is `unknown` | Connected, but the camera has not reported motion yet |
 
-Cause codes and history (in Polish): [CHANGELOG.md](CHANGELOG.md), [UPDATE_0.5.0.md](UPDATE_0.5.0.md), [UPDATE_0.4.2.md](UPDATE_0.4.2.md), [UPDATE_0.4.1.md](UPDATE_0.4.1.md), [UPDATE_0.4.0.md](UPDATE_0.4.0.md).
+Cause codes and history (in Polish): [CHANGELOG.md](CHANGELOG.md)
 
 ## Development
 
